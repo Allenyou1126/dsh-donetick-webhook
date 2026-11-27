@@ -47,12 +47,14 @@ dsh plugin --profile <profile> add /absolute/path/to/dsh-donetick-webhook
 | `maxBodyBytes` | `1048576` | 请求体上限（字节），超出返回 `413`。 |
 | `maxPromptChars` | `60000` | 注入提示中 payload 的最大字符数；超出会显式标记截断。 |
 | `dedupeSeconds` | `600` | 去重窗口；`0` 关闭。签名模式按 `<t>.<body>` 摘要去重，未签名模式按 delivery id 去重。 |
+| `debug` | `false` | 收到 WebHook POST 时输出一行元数据日志；不输出 body、密钥或签名值。 |
 
 环境变量回退：
 
 - `DSH_DONETICK_WEBHOOK_SECRET`
 - `DSH_DONETICK_WEBHOOK_SESSION`
 - `DSH_DONETICK_WEBHOOK_PATH`
+- `DSH_DONETICK_WEBHOOK_DEBUG`（`1` / `true` / `yes` / `on` 开启）
 
 默认的 bundle 配置行没有写 `path`，所以 `DSH_DONETICK_WEBHOOK_PATH` 能生效；一旦在 profile 配置里显式写 `path`，配置值优先。
 
@@ -132,6 +134,19 @@ node /path/to/dsh-donetick-webhook/scripts/list-sessions.mjs
 ```
 
 输出为 `SESSION ID	工作目录	标题`，标题来自 DSH 的 projection cache；加 `--json` 可机器读取，设置 `DSH_HOME` 可指向非默认的 `~/.dsh`。找到目标会话后，把 id 放进 WebHook URL 的最后一段即可。会话不存在时返回 `404`；会话已归档时返回 `409`。
+
+## 调试日志
+
+把配置项 `debug` 设为 `true`，或设置 `DSH_DONETICK_WEBHOOK_DEBUG=1` 后，每收到一个 WebHook POST 会输出**恰好一行**：
+
+```text
+dsh-donetick-webhook[debug]: received POST path=/webhook/donetick/session-... session=session-... delivery=... event=task.completed bytes=123 remote=127.0.0.1 signature=on
+```
+
+- 日志在签名校验之前输出，因此签名失败的调用也会留下这一行，便于排查 Donetick 是否真的打到了 DSH。
+- 只包含路径、目标会话、`X-Donetick-Delivery`、`X-Donetick-Event`、Content-Length、来源地址和签名是否启用。
+- 不包含请求 body、共享密钥、`X-Donetick-Signature` 的值；所有字段会清理控制字符并截断，保证单行。
+- 默认关闭；GET/HEAD 健康检查不会输出该行。
 
 ## 签名校验
 

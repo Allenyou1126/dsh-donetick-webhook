@@ -13,6 +13,8 @@ export const DEFAULT_SECRET_ENV = 'DSH_DONETICK_WEBHOOK_SECRET'
 export const SESSION_ENV = 'DSH_DONETICK_WEBHOOK_SESSION'
 /** Environment variable read when the configured path is empty. */
 export const PATH_ENV = 'DSH_DONETICK_WEBHOOK_PATH'
+/** Environment variable that forces the one-line receipt log on. */
+export const DEBUG_ENV = 'DSH_DONETICK_WEBHOOK_DEBUG'
 
 /** Longest accepted route path. */
 const MAX_PATH_LENGTH = 160
@@ -53,6 +55,9 @@ export const Config = Schema.object({
   /** Delivery-id deduplication window, in seconds; 0 disables deduplication. */
   dedupeSeconds: Schema.number().default(600).min(0).max(86_400)
     .description('In-memory delivery deduplication window in seconds; 0 disables it.'),
+  /** Emit exactly one metadata-only log line when a WebHook POST arrives. */
+  debug: Schema.boolean().default(false)
+    .description('Log one metadata-only line per received WebHook POST; never logs the body or signing secret.'),
 })
 
 /** A validated configuration or the reason activation must stay inactive. */
@@ -66,6 +71,12 @@ export class ConfigError extends Error {
 
 function text(value) {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function booleanFlag(value) {
+  if (typeof value !== 'string') return false
+  const normalized = value.trim().toLowerCase()
+  return normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on'
 }
 
 function integerInRange(raw, name, fallback, min, max) {
@@ -153,5 +164,8 @@ export function resolveConfig(raw = {}, env = process.env) {
     maxBodyBytes: integerInRange(raw.maxBodyBytes, 'maxBodyBytes', 1024 * 1024, 1024, 16 * 1024 * 1024),
     maxPromptChars: integerInRange(raw.maxPromptChars, 'maxPromptChars', 60_000, 1000, 1024 * 1024),
     dedupeSeconds: integerInRange(raw.dedupeSeconds, 'dedupeSeconds', 600, 0, 86_400),
+    // Configuration can turn debugging on; the environment variable can also
+    // force it on, which is useful when the profile row is not being edited.
+    debug: raw.debug === true || booleanFlag(env[DEBUG_ENV]),
   }
 }

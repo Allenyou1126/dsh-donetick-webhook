@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   ConfigError,
+  DEBUG_ENV,
   DEFAULT_PATH,
   normalizePath,
   normalizeSessionId,
@@ -19,6 +20,15 @@ test('resolveConfig applies safe defaults', () => {
   assert.equal(config.toleranceSeconds, 300)
   assert.equal(config.maxBodyBytes, 1024 * 1024)
   assert.equal(config.dedupeSeconds, 600)
+  assert.equal(config.debug, false)
+})
+
+test('debug turns on from config or the environment variable', () => {
+  assert.equal(resolveConfig({ debug: true }, EMPTY_ENV).debug, true)
+  assert.equal(resolveConfig({}, { [DEBUG_ENV]: '1' }).debug, true)
+  assert.equal(resolveConfig({}, { [DEBUG_ENV]: 'true' }).debug, true)
+  assert.equal(resolveConfig({}, { [DEBUG_ENV]: '0' }).debug, false)
+  assert.equal(resolveConfig({ debug: false }, { [DEBUG_ENV]: 'yes' }).debug, true)
 })
 
 test('environment variables fill only empty config values', () => {

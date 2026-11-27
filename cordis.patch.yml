@@ -14,3 +14,5 @@
       config:
         signingSecretEnv: DSH_DONETICK_WEBHOOK_SECRET
         toleranceSeconds: 300
+        # One metadata-only log line per received WebHook POST.
+        debug: false

@@ -23,6 +23,11 @@ function signedHeaders(body = BODY, timestamp = NOW_SECONDS, delivery = 'deliver
 
 async function startServer(overrides = {}, hooks = {}) {
   const calls = []
+  const logs = []
+  const logger = hooks.logger ?? {
+    info(message) { logs.push(message) },
+    warn(message) { logs.push(message) },
+  }
   const config = resolveConfig({ path: '/webhook/donetick', signingSecret: SECRET, ...overrides }, {})
   const handler = createWebhookHandler({
     config,
@@ -31,7 +36,7 @@ async function startServer(overrides = {}, hooks = {}) {
       calls.push({ sessionId, text })
       return { messageId: 'message-1' }
     }),
-    logger: { info() {}, warn() {} },
+    logger,
     now: () => NOW_MS,
   })
   const server = createServer(handler)
@@ -40,6 +45,7 @@ async function startServer(overrides = {}, hooks = {}) {
   return {
     origin,
     calls,
+    logs,
     config,
     async close() {
       await new Promise((resolve) => server.close(resolve))
@@ -58,6 +64,68 @@ test('GET reports health without revealing the secret', async () => {
     assert.equal(body.path, '/webhook/donetick')
     assert.equal(body.toleranceSeconds, 300)
     assert.equal('secret' in body, false)
+  } finally {
+    await server.close()
+  }
+})
+
+test('debug emits exactly one metadata-only line per received POST', async () => {
+  const server = await startServer({ debug: true })
+  try {
+    const response = await fetch(`${server.origin}/webhook/donetick/session-target`, {
+      method: 'POST',
+      headers: signedHeaders(),
+      body: BODY,
+    })
+    assert.equal(response.status, 202)
+    const debugLines = server.logs.filter((line) => line.includes('dsh-donetick-webhook[debug]:'))
+    assert.equal(debugLines.length, 1)
+    const line = debugLines[0]
+    assert.equal(line.includes('\n'), false)
+    assert.match(line, /received POST/u)
+    assert.match(line, /path=\/webhook\/donetick\/session-target/u)
+    assert.match(line, /session=session-target/u)
+    assert.match(line, /delivery=delivery-1/u)
+    assert.match(line, /event=task\.completed/u)
+    assert.match(line, /bytes=\d+/u)
+    assert.match(line, /remote=/u)
+    assert.match(line, /signature=on/u)
+    assert.equal(line.includes('"data"'), false)
+    assert.equal(line.includes(SECRET), false)
+  } finally {
+    await server.close()
+  }
+})
+
+test('debug stays silent when the switch is off', async () => {
+  const server = await startServer()
+  try {
+    await fetch(`${server.origin}/webhook/donetick/session-target`, {
+      method: 'POST',
+      headers: signedHeaders(),
+      body: BODY,
+    })
+    assert.equal(server.logs.some((line) => line.includes('[debug]:')), false)
+  } finally {
+    await server.close()
+  }
+})
+
+test('debug still logs one line for a rejected signature', async () => {
+  const server = await startServer({ debug: true })
+  try {
+    await fetch(`${server.origin}/webhook/donetick/session-target`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-donetick-signature': `t=${NOW_SECONDS},v1=${'0'.repeat(64)}`,
+        'x-donetick-delivery': 'rejected-1',
+      },
+      body: BODY,
+    })
+    const debugLines = server.logs.filter((line) => line.includes('[debug]:'))
+    assert.equal(debugLines.length, 1)
+    assert.match(debugLines[0], /delivery=rejected-1/u)
   } finally {
     await server.close()
   }

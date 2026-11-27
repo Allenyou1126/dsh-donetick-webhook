@@ -1,6 +1,6 @@
 {
   "name": "dsh-donetick-webhook",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Receive signed Donetick webhooks and inject them into a chosen DeepSeek Harness conversation as a reminder-style prompt.",

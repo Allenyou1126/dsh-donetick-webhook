@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto'
 import { renderWebhookPrompt } from './prompt.js'
 import {
   DELIVERY_HEADER,
+  EVENT_HEADER,
   SIGNATURE_HEADER,
   TIMESTAMP_HEADER,
   headerValue,
@@ -47,6 +48,41 @@ function sendJson(res, status, payload, { head = false, headers = {} } = {}) {
 
 function failure(res, status, code, message, options = {}) {
   sendJson(res, status, { ok: false, error: { code, message } }, options)
+}
+
+/** Collapse one untrusted value into a bounded single-line log field. */
+function logField(value, max = 160) {
+  if (typeof value !== 'string' || value === '') return '-'
+  const cleaned = value.replace(/[\u0000-\u001f\u007f]+/gu, ' ').slice(0, max).trim()
+  return cleaned === '' ? '-' : cleaned
+}
+
+/**
+ * Emit exactly one metadata-only line for a received WebHook POST.
+ * Never includes the body, the signing secret, or the derived signature.
+ * @param req - Node request.
+ * @param pathname - already-parsed request pathname.
+ * @param suffix - Session id from the path, or ''.
+ * @param config - resolved plugin config.
+ * @param logger - optional Host logger.
+ */
+function logReceived(req, pathname, suffix, config, logger) {
+  if (config.debug !== true) return
+  const delivery = headerValue(req.headers, DELIVERY_HEADER)
+  const event = headerValue(req.headers, EVENT_HEADER)
+  const length = headerValue(req.headers, 'content-length')
+  const remote = req.socket?.remoteAddress
+  const sessionId = suffix !== '' ? suffix : config.sessionId
+  logger?.info?.(
+    'dsh-donetick-webhook[debug]: received POST'
+    + ` path=${logField(pathname)}`
+    + ` session=${logField(sessionId)}`
+    + ` delivery=${logField(delivery)}`
+    + ` event=${logField(event)}`
+    + ` bytes=${logField(length)}`
+    + ` remote=${logField(remote)}`
+    + ` signature=${config.secret === '' ? 'off' : 'on'}`,
+  )
 }
 
 /**
@@ -199,6 +235,7 @@ async function handleRequest(req, res, { config, ledger, inject, logger, now }) 
       hasDefaultSession: config.sessionId !== '',
       toleranceSeconds: config.toleranceSeconds,
       maxBodyBytes: config.maxBodyBytes,
+      debug: config.debug,
     }, { head: method === 'HEAD' })
     return
   }
@@ -207,6 +244,8 @@ async function handleRequest(req, res, { config, ledger, inject, logger, now }) 
     failure(res, 405, 'method-not-allowed', 'use POST for a webhook delivery')
     return
   }
+
+  logReceived(req, target.pathname, suffix, config, logger)
 
   const contentType = headerValue(req.headers, 'content-type')
   if (contentType !== undefined && !/^application\/json(?:\s*;|$)/iu.test(contentType)) {
