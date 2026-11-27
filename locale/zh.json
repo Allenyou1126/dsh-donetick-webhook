@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Donetick WebHook 桥接",
+    "description": "接收 Donetick WebHook，并以类似定时提醒的形式注入指定会话。目标会话写在 WebHook 地址的最后一段；可选配置共享 HMAC 签名密钥，签名缺失、过期或不匹配时返回 401。未配置密钥时该路由不做调用方鉴权。"
+  }
+}

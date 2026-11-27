@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Donetick webhook bridge",
+    "description": "Receives Donetick webhooks and injects each event into a chosen conversation as a reminder-style prompt. Put the target conversation id in the last URL path segment and optionally configure the shared HMAC signing secret; a missing, stale, or mismatched signature is rejected with 401. Without a secret the route is unauthenticated."
+  }
+}

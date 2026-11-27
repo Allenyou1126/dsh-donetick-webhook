@@ -1,0 +1,16 @@
+# dsh-donetick-webhook bundle patch: mount the Host row.
+#
+# Nothing secret belongs in this file. The signing secret is read from the
+# DSH_DONETICK_WEBHOOK_SECRET environment variable by default, and the target
+# conversation can instead be named in the webhook URL path.
+#
+# To change any value, override this row's config in the profile patch
+# (`~/.dsh/profiles/<profile>/cordis.patch.yml`) or set the matching
+# DSH_DONETICK_WEBHOOK_* environment variable before starting DSH.
+
+- insert:
+    - id: dsh-donetick-webhook
+      name: 'dsh-donetick-webhook'
+      config:
+        signingSecretEnv: DSH_DONETICK_WEBHOOK_SECRET
+        toleranceSeconds: 300
